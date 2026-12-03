@@ -7,6 +7,7 @@
 use crate::error::Result;
 use crate::jmap::Client;
 use crate::jmap::pages::Fetch;
+use crate::plan::merge::unescape_pointer_segment;
 use crate::plan::refs::ResolvedScope;
 use crate::plan::{AT_TYPE, ID};
 use serde_json::{Map, Value};
@@ -92,6 +93,12 @@ impl<'s> ObjectStore<'s> {
             .map_or(&[], |cached| cached.objects.as_slice())
     }
 
+    pub fn get(&self, object: &str, id: &str) -> Option<&Object> {
+        self.objects_for(object)
+            .iter()
+            .find(|o| object_id(o) == Some(id))
+    }
+
     pub fn partition<'a>(
         &'a self,
         object: &str,
@@ -121,6 +128,7 @@ impl<'s> ObjectStore<'s> {
         };
         for (prop, value) in patch {
             if prop.contains('/') {
+                apply_pointer_patch(obj, prop, value);
                 continue;
             }
             if value.is_null() {
@@ -149,5 +157,35 @@ impl<'s> ObjectStore<'s> {
                     .then(|| id.to_string())
             })
             .collect()
+    }
+}
+
+fn apply_pointer_patch(obj: &mut Object, pointer: &str, value: &Value) {
+    let mut parts = pointer.split('/').map(unescape_pointer_segment);
+    let Some(first) = parts.next() else {
+        return;
+    };
+    let rest: Vec<String> = parts.map(std::borrow::Cow::into_owned).collect();
+    if rest.is_empty() {
+        return;
+    }
+    let mut cur = obj
+        .entry(first.into_owned())
+        .or_insert_with(|| Value::Object(Map::new()));
+    for seg in &rest[..rest.len() - 1] {
+        let Some(map) = cur.as_object_mut() else {
+            return;
+        };
+        cur = map
+            .entry(seg.clone())
+            .or_insert_with(|| Value::Object(Map::new()));
+    }
+    if let Some(map) = cur.as_object_mut() {
+        let leaf = &rest[rest.len() - 1];
+        if value.is_null() {
+            map.remove(leaf);
+        } else {
+            map.insert(leaf.clone(), value.clone());
+        }
     }
 }

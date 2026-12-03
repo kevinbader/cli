@@ -77,7 +77,7 @@ impl Signature {
         }
     }
 
-    fn push(&mut self, value: Option<&Value>) {
+    pub(crate) fn push(&mut self, value: Option<&Value>) {
         if !self.0.is_empty() {
             self.0.push(',');
         }
@@ -85,6 +85,10 @@ impl Signature {
             None => self.0.push_str("null"),
             Some(v) => self.write(v),
         }
+    }
+
+    pub(crate) fn into_inner(self) -> String {
+        self.0
     }
 
     fn write(&mut self, value: &Value) {

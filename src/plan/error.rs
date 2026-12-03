@@ -36,6 +36,7 @@ impl fmt::Display for OpRef {
 pub enum RefSite {
     Match,
     Scope,
+    Merge,
 }
 
 impl fmt::Display for RefSite {
@@ -43,6 +44,7 @@ impl fmt::Display for RefSite {
         f.write_str(match self {
             RefSite::Match => "match property",
             RefSite::Scope => "`scope` property",
+            RefSite::Merge => "`mergeFields` property",
         })
     }
 }
@@ -77,6 +79,47 @@ pub enum PlanError {
     MissingUpdateId { op: OpRef, object: String },
     #[error("{op} has a `scope`; only upsert and reconcile match against existing objects")]
     ScopeNotAllowed { op: OpRef },
+    #[error("{op} has `mergeFields`; only upsert and reconcile merge into existing objects")]
+    MergeFieldsNotAllowed { op: OpRef },
+    #[error("{op} has `mergeFields` that is not a JSON object")]
+    MergeFieldsNotObject { op: OpRef },
+    #[error("{op} has `mergeFields` entry `{property}`, which is not a property of {object}")]
+    MergeFieldUnknownProperty {
+        op: OpRef,
+        property: String,
+        object: String,
+    },
+    #[error(
+        "{op} has `mergeFields` entry `{property}` on {object}, which is not mutable/patchable"
+    )]
+    MergeFieldNotPatchable {
+        op: OpRef,
+        property: String,
+        object: String,
+    },
+    #[error(
+        "{op} has `mergeFields` entry `{property}` on {object}, which is not a set, map, or objectList property"
+    )]
+    MergeFieldNotCollection {
+        op: OpRef,
+        property: String,
+        object: String,
+    },
+    #[error("{op} has invalid `mergeFields` rule for `{property}`: {detail}")]
+    MergeFieldInvalidRule {
+        op: OpRef,
+        property: String,
+        detail: String,
+    },
+    #[error(
+        "{op} has `mergeFields` match key `{item_property}` for `{property}`, which is not a property of {item_object}"
+    )]
+    MergeFieldUnknownItemProperty {
+        op: OpRef,
+        property: String,
+        item_property: String,
+        item_object: String,
+    },
     #[error("{op} has a `scope` that is not a JSON object")]
     ScopeNotObject { op: OpRef },
     #[error(
@@ -164,6 +207,29 @@ pub enum SetAction {
 pub enum ApplyError {
     #[error("{object}: match property `{property}` is missing from the object body")]
     MissingMatchProperty { object: String, property: String },
+    #[error("{object}: mergeFields item in `{field}` is missing match property `{property}`")]
+    MissingMergeItemProperty {
+        object: String,
+        field: String,
+        property: String,
+    },
+    #[error(
+        "{object}: ambiguous mergeFields match in `{field}`; {count} existing items match on {properties}"
+    )]
+    AmbiguousMergeItem {
+        object: String,
+        field: String,
+        count: usize,
+        properties: String,
+    },
+    #[error(
+        "{object}: duplicate mergeFields items in `{field}` with the same match key on {properties}"
+    )]
+    DuplicateMergeItem {
+        object: String,
+        field: String,
+        properties: String,
+    },
     #[error("{object}: upsert entry `{client_id}` is not a JSON object")]
     EntryNotObject { object: String, client_id: String },
     #[error("{object}: upsert entry is missing `@type` (required to match a multi-variant object)")]

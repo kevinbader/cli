@@ -115,6 +115,10 @@ fn find_ci<'m, V: 'm>(
 }
 
 impl<'a> ObjectDef<'a> {
+    pub fn schema(self) -> &'a Schema {
+        self.schema
+    }
+
     pub fn name(self) -> &'a str {
         self.name
     }

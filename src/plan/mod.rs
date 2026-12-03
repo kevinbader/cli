@@ -11,6 +11,7 @@ pub mod event;
 pub mod exec;
 pub mod format;
 pub mod matcher;
+pub mod merge;
 pub mod op;
 pub mod refs;
 pub mod snapshot;

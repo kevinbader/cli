@@ -57,6 +57,8 @@ pub enum RawOp {
         id: Option<String>,
         #[serde(default)]
         scope: Option<Value>,
+        #[serde(default, rename = "mergeFields")]
+        merge_fields: Option<Value>,
         #[serde(default)]
         value: Value,
     },
@@ -64,6 +66,8 @@ pub enum RawOp {
         object: String,
         #[serde(default)]
         scope: Option<Value>,
+        #[serde(default, rename = "mergeFields")]
+        merge_fields: Option<Value>,
         #[serde(default)]
         value: Option<Value>,
     },
@@ -71,6 +75,8 @@ pub enum RawOp {
         object: String,
         #[serde(default)]
         scope: Option<Value>,
+        #[serde(default, rename = "mergeFields")]
+        merge_fields: Option<Value>,
         #[serde(default)]
         value: Map<String, Value>,
     },
@@ -80,6 +86,8 @@ pub enum RawOp {
         match_on: Option<RawMatchOn>,
         #[serde(default)]
         scope: Option<Value>,
+        #[serde(default, rename = "mergeFields")]
+        merge_fields: Option<Value>,
         #[serde(default)]
         value: Map<String, Value>,
     },
@@ -89,6 +97,8 @@ pub enum RawOp {
         match_on: Option<RawMatchOn>,
         #[serde(default)]
         scope: Option<Value>,
+        #[serde(default, rename = "mergeFields")]
+        merge_fields: Option<Value>,
         #[serde(default)]
         value: Map<String, Value>,
     },

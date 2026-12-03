@@ -11,10 +11,10 @@ use crate::plan::error::{ApplyError, OpRef};
 use crate::plan::event::{ApplyEvent, BatchAction};
 use crate::plan::exec::{Batch, Created, Exec, batches};
 use crate::plan::matcher::{MatchKey, OpMatcher};
+use crate::plan::merge::MergeContext;
 use crate::plan::op::{Action, Merge, Op, OpKind, Plan, PlanStats};
 use crate::plan::refs::ResolvedScope;
 use crate::plan::store::{Object, ObjectStore};
-use crate::schema::Field;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -380,16 +380,29 @@ impl<'a, 's> Applier<'a, 's> {
                         self.exec
                             .ids
                             .insert((*client_id).clone(), server_id.to_string());
-                        let patch: Object = body
-                            .iter()
-                            .filter(|(k, _)| {
-                                k.as_str() != AT_TYPE
-                                    && fields.is_none_or(|fields| {
-                                        fields.properties.get(*k).is_none_or(Field::is_patchable)
-                                    })
-                            })
-                            .map(|(k, v)| (k.clone(), v.clone()))
-                            .collect();
+                        let existing = self.cache.get(object, server_id);
+                        let merge_ctx = MergeContext {
+                            def,
+                            fields,
+                            existing,
+                            ids: &self.exec.ids,
+                        };
+                        let mut patch = Object::new();
+                        for (k, v) in body {
+                            if k.as_str() == AT_TYPE
+                                || fields.is_some_and(|fields| {
+                                    fields.properties.get(k).is_some_and(|f| !f.is_patchable())
+                                })
+                            {
+                                continue;
+                            }
+                            if let Some(rule) = merge.merge_fields.as_ref().and_then(|mf| mf.get(k))
+                            {
+                                rule.apply(&merge_ctx, k, v, &mut patch)?;
+                            } else {
+                                patch.insert(k.clone(), v.clone());
+                            }
+                        }
                         if !patch.is_empty() {
                             to_update.push((server_id.to_string(), Value::Object(patch)));
                         }

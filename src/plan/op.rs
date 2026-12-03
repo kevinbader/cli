@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 use crate::plan::error::{OpRef, PlanError};
 use crate::plan::format::{RawMatchOn, RawOp, parse_ndjson};
 use crate::plan::matcher::MatchKey;
+use crate::plan::merge::MergeFields;
 use crate::plan::validate::Scope;
 use crate::schema::object::{IdError, ObjectId};
 use crate::schema::{ObjectDef, Schema};
@@ -65,6 +66,7 @@ pub enum MatchOn {
 pub struct Merge {
     pub match_on: Option<MatchOn>,
     pub scope: Option<Scope>,
+    pub merge_fields: Option<MergeFields>,
     pub value: Map<String, Value>,
 }
 
@@ -197,42 +199,75 @@ impl<'s> Op<'s> {
         let def = schema.object(raw.object())?;
         let action = match raw {
             RawOp::Update {
-                id, scope, value, ..
+                id,
+                scope,
+                merge_fields,
+                value,
+                ..
             } => {
                 op.reject_scope(scope.as_ref())?;
+                op.reject_merge_fields(merge_fields.as_ref())?;
                 let id = op.update_id(def, id.as_deref())?;
                 Action::Update { id, value }
             }
-            RawOp::Destroy { scope, value, .. } => {
+            RawOp::Destroy {
+                scope,
+                merge_fields,
+                value,
+                ..
+            } => {
                 op.reject_scope(scope.as_ref())?;
+                op.reject_merge_fields(merge_fields.as_ref())?;
                 op.reject_singleton(def)?;
                 Action::Destroy {
                     filter: value.filter(|v| !v.is_null()),
                 }
             }
-            RawOp::Create { scope, value, .. } => {
+            RawOp::Create {
+                scope,
+                merge_fields,
+                value,
+                ..
+            } => {
                 op.reject_scope(scope.as_ref())?;
+                op.reject_merge_fields(merge_fields.as_ref())?;
                 op.reject_empty(&value)?;
                 Action::Create(op.normalise_ids(value)?)
             }
             RawOp::Upsert {
                 match_on,
                 scope,
+                merge_fields,
                 value,
                 ..
             } => {
                 op.reject_singleton(def)?;
                 op.reject_empty(&value)?;
-                Action::Upsert(Merge::resolve(def, match_on, scope, value, op)?)
+                Action::Upsert(Merge::resolve(
+                    def,
+                    match_on,
+                    scope,
+                    merge_fields,
+                    value,
+                    op,
+                )?)
             }
             RawOp::Reconcile {
                 match_on,
                 scope,
+                merge_fields,
                 value,
                 ..
             } => {
                 op.reject_singleton(def)?;
-                Action::Reconcile(Merge::resolve(def, match_on, scope, value, op)?)
+                Action::Reconcile(Merge::resolve(
+                    def,
+                    match_on,
+                    scope,
+                    merge_fields,
+                    value,
+                    op,
+                )?)
             }
         };
         Ok(Op { index, def, action })
@@ -244,6 +279,7 @@ impl Merge {
         def: ObjectDef<'_>,
         match_on: Option<RawMatchOn>,
         scope: Option<Value>,
+        merge_fields: Option<Value>,
         value: Map<String, Value>,
         op: OpRef,
     ) -> Result<Merge> {
@@ -259,9 +295,11 @@ impl Merge {
             .into());
         }
         let scope = Scope::parse(def, scope, &value, op)?;
+        let merge_fields = MergeFields::parse(def, merge_fields, op)?;
         Ok(Merge {
             match_on,
             scope,
+            merge_fields,
             value: op.normalise_ids(value)?,
         })
     }
@@ -272,6 +310,13 @@ impl OpRef {
         match scope {
             None | Some(Value::Null) => Ok(()),
             Some(_) => Err(PlanError::ScopeNotAllowed { op: self }),
+        }
+    }
+
+    fn reject_merge_fields(self, merge_fields: Option<&Value>) -> Result<(), PlanError> {
+        match merge_fields {
+            None | Some(Value::Null) => Ok(()),
+            Some(_) => Err(PlanError::MergeFieldsNotAllowed { op: self }),
         }
     }
 

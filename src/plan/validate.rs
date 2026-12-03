@@ -9,6 +9,7 @@ use crate::plan::AT_TYPE;
 use crate::plan::error::{OpRef, PlanError, RefSite};
 use crate::plan::format::{PlanRef, RawMatchOn};
 use crate::plan::matcher::MatchKey;
+use crate::plan::merge::validate_merge_refs;
 use crate::plan::op::{MatchOn, Plan};
 use crate::plan::refs::match_ref;
 use crate::schema::{Field, ObjectDef};
@@ -167,6 +168,11 @@ impl Plan<'_> {
             let Some(merge) = op.merge() else {
                 continue;
             };
+            if let Some(merge_fields) = merge.merge_fields.as_ref() {
+                for body in value.values().filter_map(Value::as_object) {
+                    validate_merge_refs(op.def, merge_fields, body, &declared)?;
+                }
+            }
             let MatchKey::Props(props) = MatchKey::resolve(op.def, merge.match_on.as_ref()) else {
                 continue;
             };
